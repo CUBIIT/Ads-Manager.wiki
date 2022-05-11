@@ -1,7 +1,19 @@
 # Introduction
 AdManager is an Admob and Facebook and custom ads mediation library. AdManager supports Interstitial ad, native ad, Banner ad, icon ad, and exit dialog ad.AdManager support custom ad using firebase remote config.
-
 AdManager is a fast, smooth, reliable, and easy-to-use ads mediation library.
+# Version 1.6.8 (Stable Release)
+  This version is more stable and error free. Also support new Ads IDs only for latest version of android app.
+  (Optional ) You can also skip native ad first time on splash screen to avoid violation of Ads Policy.
+# Version 1.6
+  Now in version 1.6 support to monitor user events on ad's load, success,error and clicked by using Firebase Events.
+  Some other changes:
+  * Remove release key values from remote config.
+  * Remove test parameter on initliazing method.
+  * Now app library remove test ids in release mode.
+  * fix some UI/UX issue and code bugs.
+# What's new in version 1.5.2
+   * All the Ad ids get from remote config. You don't need to pass any Ad ids in methods.
+   * Update admob app id in manifest(Beta version, Don't forget to add metadata in manifest of admob app id)
 # Download
 you can download the sample app and source code from [release page.](https://github.com/CUBIIT/Ads-Manager/releases/tag/v1.0)
 # Get Started
@@ -20,10 +32,12 @@ Add dependency in your build.gradle(App level) file.
 
 ```gradle
 dependencies {
-  implementation 'com.github.CUBIIT:Ads-Manager:v1.0'
+  implementation 'com.github.CUBIIT:Ads-Manager:1.6.8'
 }
 ```
-### Step3: Also add other dependencies
+### Step3: Connect App to Firebase
+> Add Firebase to your android project.Visit [how to add firebase.](https://firebase.google.com/docs/android/setup)
+### Step4: Also add other dependencies
 ```gradle
 dependencies {
   // Firebase
@@ -40,9 +54,63 @@ dependencies {
 
 }
 ```
+# AdMob mediation(Optional)
+You can use admob mediation with other different ads source network like facebook, unity etc.
+
+Visit [admob mediation overview](https://developers.google.com/admob/android/mediate).
+
+For facebook visit [Integrating Facebook Audience Network with Admob Mediation](https://developers.google.com/admob/android/mediation/facebook)
+
+> **Note: Don't need to add any code in your app. Our library will handle this for you.**
+
+### Change ads priority (Important!)
+
+Now after setup every thing then change your priorities for all ads like this.
+
+```java
+   public static Integer[] KEY_PRIORITY_BANNER_AD = new Integer[]{
+
+             MediationAdHelper.AD_ADMOB,
+             MediationAdHelper.AD_FACEBOOK,
+             MediationAdHelper.AD_CUBI_IT};
+
+    public static Integer[] KEY_PRIORITY_INTERSTITIAL_AD = new Integer[]{
+            MediationAdHelper.AD_ADMOB,
+            MediationAdHelper.AD_FACEBOOK,
+            MediationAdHelper.AD_CUBI_IT};
+
+    public static Integer[] KEY_PRIORITY_NATIVE_AD = new Integer[]{
+            MediationAdHelper.AD_ADMOB,
+            MediationAdHelper.AD_FACEBOOK,
+            MediationAdHelper.AD_CUBI_IT};
+```
+
 # Implementation
+### Update v1.4.9
+In this update library automatically update the ADMob app ID in manifest by fetching values from remote.
+> **Note: Adding Admob app id in manifest is must, otherwise your app may be crash.**
+### Menifest
+Add your AdMob app ID to your app's AndroidManifest.xml file by adding a <meta-data> tag with **android:name="com.google.android.gms.ads.APPLICATION_ID"**
+>  For android:value, insert your own AdMob app ID in quotes.
+```java
+   
+   <manifest>
+    <application>
+        <!-- Sample AdMob app ID: ca-app-pub-3940256099942544~3347511713 -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713"/>
+    </application>
+</manifest>
+   
+   ```
 ### Initialization
-add these lines in your Application **onCreate** methode.
+  > **Activate Events**
+To monitor ads events pass the FirebaseAnalytics object.
+ ```java
+  AdHelperApplication.setFirebaseAnalytics(FirebaseAnalytics.getInstance(this));
+  ```
+> Below is full code
 
 **Important to fetch the values from remote config file.Without this AdManager does not work properly**
 ```java
@@ -51,7 +119,50 @@ public class AdManager extends Application {
     public void onCreate() {
         super.onCreate();
         //Important 
-       AdHelperApplication.getValuesFromConfig(FirebaseRemoteConfig.getInstance(),AdManager.this);
+        // @BuildConfig.VERSION_CODE set the latest version code
+       AdHelperApplication.getValuesFromConfig(FirebaseRemoteConfig.getInstance(),BuildConfig.VERSION_CODE,AdManager.this,new OnFetchRemoteCallback() {
+            @Override
+            public void onFetchValuesSuccess() {
+            /*
+             * called when received success responce from remote config
+            */
+                Log.d(TAG, "onFetchValuesSuccess: ");
+            }
+
+            @Override
+            public void onFetchValuesFailed() {
+                Log.d(TAG, "onFetchValuesFailed: ");
+            /*
+             * called when  responce is failed from remote config
+            */
+            }
+
+            @Override
+            public void onUpdateSuccess(String appid) {
+         /* always called,get default or last update values 
+           */
+                Log.d(TAG, "onUpdateSuccess: ");
+                updateManifest(appid);
+            }
+        });
+  //to support events
+  AdHelperApplication.setFirebaseAnalytics(FirebaseAnalytics.getInstance(this));
+    }
+   //add this method to update the admob app id in manifest
+    private void updateManifest(String app_id) {
+        try {
+            ApplicationInfo ai = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA);
+            Bundle bundle = ai.metaData;
+            String myApiKey = bundle.getString("com.google.android.gms.ads.APPLICATION_ID");
+            Log.d(TAG, "Name Found: " + myApiKey);
+            ai.metaData.putString("com.google.android.gms.ads.APPLICATION_ID", app_id);
+            String ApiKey = bundle.getString("com.google.android.gms.ads.APPLICATION_ID");
+            Log.d(TAG, "ReNamed Found: " + ApiKey);
+        } catch (PackageManager.NameNotFoundException e) {
+            Log.e(TAG, "Failed to load meta-data, NameNotFound: " + e.getMessage());
+        } catch (NullPointerException e) {
+            Log.e(TAG, "Failed to load meta-data, NullPointer: " + e.getMessage());
+        }
     }
 }
 ```
@@ -64,8 +175,7 @@ Add the following code in your launcher activity( mostly splash screen) to initi
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_splash_screen);
-        MediationAdInterstitial.initInterstitialAd(false, this, getString(R.string.fb_interstitial_id),
-                getString(R.string.admob_interstitial_id),
+        MediationAdInterstitial.initInterstitialAd(false, this, 
                 KEY_PRIORITY_INTERSTITIAL_AD, null);
 
 }
@@ -74,8 +184,7 @@ Add the following code in your launcher activity( mostly splash screen) to initi
 ### Interstitial Ad
 To load and show interstitial ads.
 ```java
-  MediationAdInterstitial.showInterstitialAd(false, this, getString(R.string.fb_interstitial_id),
-                    getString(R.string.admob_interstitial_id),
+  MediationAdInterstitial.showInterstitialAd(false, this, 
                     KEY_PRIORITY_INTERSTITIAL_AD,
                     new OnInterstitialAdListener() {
                         @Override
@@ -115,9 +224,8 @@ To show native add.
 
 
 ```java
-  MediationNativeAd nativeAd = new MediationNativeAd(ad_container, this, getString(R.string.app_name),
-                getString(R.string.fb_native_id),
-                getString(R.string.admob_native_id), new MediationAdHelper.ImageProvider() {
+  MediationNativeAd nativeAd = new MediationNativeAd(false,ad_container, this, getString(R.string.app_name),
+                new MediationAdHelper.ImageProvider() {
             @Override
             public void onProvideImage(ImageView imageView, String imageUrl) {
                 Glide.with(getApplicationContext())
@@ -148,18 +256,16 @@ To show banner ad.
 ```java
 
    MediationAdBanner.showBanner(false, AdsActivity.this, ad_container,
-            getString(R.string.fb_banner_id),
-            getString(R.string.admob_banner_id),
             KEY_PRIORITY_BANNER_AD,
             new OnBannerAdListener() {
                     @Override
                     public void onError(String errorMessage) {
-                        hideDialog();
+                        
                     }
 
                     @Override
                     public void onLoaded(int adType) {
-                        hideDialog();
+                       
                     }
 
                     @Override
@@ -173,12 +279,11 @@ To show banner ad.
 
 ```
 ### NativeBanner ad
-NativeBanner ad looks like a banner but it customizes the native ad layout. Mostly used in recycler view.
+NativeBanner ad looks like a banner but it customizes the native ad layout. Mostly used in recycleview data.
 
 ```java
 
-   MediationNativeBanner nativeAd = new MediationNativeBanner(ad_container, AdsActivity.this, getString(R.string.app_name), getString(R.string.nativeBanner),
-                getString(R.string.admob_native_id), new MediationAdHelper.ImageProvider() {
+   MediationNativeBanner nativeAd = new MediationNativeBanner(false,ad_container, AdsActivity.this, getString(R.string.app_name), new MediationAdHelper.ImageProvider() {
             @Override
             public void onProvideImage(ImageView imageView, String imageUrl) {
                 Glide.with(AdsActivity.this)
@@ -189,13 +294,13 @@ NativeBanner ad looks like a banner but it customizes the native ad layout. Most
         nativeAd.loadAD(KEY_PRIORITY_NATIVE_AD, new OnNativeBannerListener() {
             @Override
             public void onError(String errorMessage) {
-                hideDialog();
+                
 
             }
 
             @Override
             public void onLoaded(int adType) {
-                hideDialog();
+                
 
             }
 
@@ -206,16 +311,47 @@ NativeBanner ad looks like a banner but it customizes the native ad layout. Most
         });
 
 ```
+### Icon ad
+   To show ads in icon type in your app.
+   ```java
+  
+   MediationNativeBanner nativeBanner = new MediationNativeBanner(frameLayout, mContext.getApplicationContext(), mContext.getString(R.string.app_real_name),        true,null, new MediationAdHelper.ImageProvider() {
+            @Override
+            public void onProvideImage(ImageView imageView, String imageUrl) {
+                Glide.with(mContext).
+                        load(imageUrl)
+                        .into(imageView);
+
+            }
+        });
+        nativeBanner.loadAD(Constant.KEY_PRIORITY_NATIVE_AD, new OnNativeBannerListener() {
+            @Override
+            public void onError(String errorMessage) {
+                Log.d(TAG, "onError: " + errorMessage);
+            }
+
+            @Override
+            public void onLoaded(int adType) {
+                Log.d(TAG, "onLoaded: ");
+            }
+
+            @Override
+            public void onAdClicked(int adType) {
+
+            }
+        });
+   ```
 ### Backpress Dialog:
 Backpress dialog ad used when user exit from the app. Just call below code **onBackPressed()**.
+> If you want to user review your app on exit then pass true in startDialog() method instead of false as given below
+
 
 ```java
 @Override
     public void onBackPressed() {
         super.onBackPressed();
         MediationBackPressDialog.startDialog(MainActivity.this, getResources().getString(R.string.app_name)
-                , getString(R.string.fb_native_id)
-                , getString(R.string.admob_native_id)
+               
                 , KEY_PRIORITY_NATIVE_AD
                 , false
                 , new OnBackPressListener() {
@@ -251,6 +387,8 @@ Backpress dialog ad used when user exit from the app. Just call below code **onB
 * **boolean isAppPurchase:** 
 
 > pass true or false value, to check if a user purchases your app or not. Ads are not showing on true value.
+* **Framelayout adContainer:** 
+> framelayout container for native and banner ads.
 * **Context:**
 
 > pass current activity's/fragment  context.
@@ -279,6 +417,9 @@ Example:
             MediationAdHelper.AD_CUBI_IT};
 
 ```
+* **boolean appReview:(Only used in MediationBackpressedDialog )**
+> pass true value to show review button,so user can review your app,by default value is false.
+
 * **Listener:** 
 > Pass the listener object according to ad type.
 ```java
@@ -314,7 +455,30 @@ new OnInterstitialAdListener() {
                         }
                     });
 
-//for Banner ad
+//for NativeBanner ad Listener
+
+new OnBannerAdListener() {
+                    @Override
+                    public void onError(String errorMessage) {
+                      
+                    }
+
+                    @Override
+                    public void onLoaded(int adType) {
+                        
+                    }
+
+                    @Override
+                    public void onAdClicked(int adType) {
+                    }
+
+                    @Override
+                    public void onFacebookAdCreated(com.facebook.ads.AdView facebookBanner) {
+                    }
+                }
+                
+                
+//for Banner ad Listener
 new OnNativeBannerListener() {
             @Override
             public void onError(String errorMessage) {
@@ -335,36 +499,268 @@ new OnNativeBannerListener() {
         });
 
 // Native ad listener
-MediationNativeAd nativeAd = new MediationNativeAd(ad_container, this, getString(R.string.app_name),
-                getString(R.string.fb_native_id),
-                getString(R.string.admob_native_id), new MediationAdHelper.ImageProvider() {
-            @Override
-            public void onProvideImage(ImageView imageView, String imageUrl) {
-                Glide.with(getApplicationContext())
-                        .load(imageUrl)
-                        .into(imageView);
-            }
-        });
-        nativeAd.loadAD(KEY_PRIORITY_NATIVE_AD, new OnNativeAdListener() {
+       new OnNativeAdListener() {
             @Override
             public void onError(String errorMessage) {
-                hideDialog();
+               
             }
 
             @Override
             public void onLoaded(int adType) {
-                hideDialog();
+              
             }
 
             @Override
             public void onAdClicked(int adType) {
 
             }
-        });
+        }
+```
+
+# Remote Config file keys
+Below is the remote config file structure in XML. It would be best if you put the keys and their corresponding values. If you don't have the working experience with firebase remote config, then please visit the [Firebase Remote Config Docs](https://firebase.google.com/docs/remote-config) for further help.
+
+```java
+
+<?xml version="1.0" encoding="utf-8"?>
+<defaultsMap xmlns:tools="http://schemas.android.com/tools">
+    <!--SET APP IDS FOR NEW VERSION-->
+    <entry>
+        <key>new_admob_app_id</key>
+        <value>ca-app-pub-3940256099942544~3347511713</value>
+    </entry>
+    <entry>
+        <key>new_app_version</key>
+        <value>3</value>
+    </entry>
+    <entry>
+        <key>new_admob_banner_id</key>
+        <value>ca-app-pub-3940256099942544/6300978111</value>
+    </entry>
+    <entry>
+        <key>new_admob_native_id</key>
+        <value>ca-app-pub-3940256099942544/2247696110</value>
+    </entry>
+    <entry>
+        <key>new_admob_interstitial_id</key>
+        <value>ca-app-pub-3940256099942544/1033173712</value>
+    </entry>
+    <!--    by default test fb ids-->
+    <entry>
+        <key>new_fb_banner_id</key>
+        <value>IMG_16_9_APP_INSTALL#YOUR_PLACEMENT_ID</value>
+    </entry>
+    <entry>
+        <key>new_fb_interstitial_id</key>
+        <value>IMG_16_9_APP_INSTALL#YOUR_PLACEMENT_ID</value>
+    </entry>
+    <entry>
+        <key>new_fb_native_id</key>
+        <value>IMG_16_9_APP_INSTALL#YOUR_PLACEMENT_ID</value>
+    </entry>
+   <!-- //by defualt CAT: call to action button is enable
+    //if we pass value 0 then it off automatically-->
+    <entry>
+        <key>enable_CAT</key>
+        <value>1</value>
+    </entry>
+    <entry>
+        <key>can_skip</key>
+        <value>1</value>
+    </entry>
+    <entry>
+        <key>banner_ad_time</key>
+        <value>60</value>
+    </entry>
+    <entry>
+
+        <key>native_ad_time</key>
+        <value>60</value>
+    </entry>
+    <entry>
+
+        <key>interstitial_ad_time</key>
+        <value>60</value>
+    </entry>
+    <entry>
+
+        <key>native_banner_ad_time</key>
+        <value>60</value>
+    </entry>
+
+    <entry>
+        <key>admob_app_id</key>
+        <value>ca-app-pub-3940256099942544~3347511713</value>
+    </entry>
+    <entry>
+        <key>admob_banner_id</key>
+        <value>ca-app-pub-3940256099942544/6300978111</value>
+    </entry>
+    <entry>
+        <key>admob_native_id</key>
+        <value>ca-app-pub-3940256099942544/2247696110</value>
+    </entry>
+    <entry>
+        <key>admob_interstitial_id</key>
+        <value>ca-app-pub-3940256099942544/1033173712</value>
+    </entry>
+    <!--    by default test fb ids-->
+    <entry>
+        <key>fb_banner_id</key>
+        <value>IMG_16_9_APP_INSTALL#YOUR_PLACEMENT_ID</value>
+    </entry>
+    <entry>
+        <key>fb_interstitial_id</key>
+        <value>IMG_16_9_APP_INSTALL#YOUR_PLACEMENT_ID</value>
+    </entry>
+    <entry>
+        <key>fb_native_id</key>
+        <value>IMG_16_9_APP_INSTALL#YOUR_PLACEMENT_ID</value>
+    </entry>
+    <!--    entries for general info-->
+    <entry>
+        <key>banner_ad_priority</key>
+        <value>FACEBOOK</value>
+    </entry>
+    <entry>
+        <key>interstitial_ad_priority</key>
+        <value>FACEBOOK</value>
+    </entry>
+    <entry>
+        <key>native_ad_priority</key>
+        <value>FACEBOOK</value>
+    </entry>
+    <entry>
+        <key>interstitial_ad_frequency</key>
+        <value>1</value>
+    </entry>
+    <entry>
+        <key>interstitial_ad_timer</key>
+        <value>24</value>
+    </entry>
+
+    <!--    entries for banner ads-->
+    <entry>
+        <key>banner_ad_title</key>
+        <value>QR &amp; Barcode Scanner</value>
+    </entry>
+    <entry>
+        <key>banner_ad_body_text</key>
+        <value>Scan QR &amp; Barcode now!</value>
+    </entry>
+    <entry>
+        <key>banner_square_icon_url</key>
+        <value>https://i.imgur.com/BXfPlcp.png</value>
+    </entry>
+    <entry>
+        <key>banner_ad_url</key>
+        <value>
+            https://play.google.com/store/apps/details?id=free.qr.code.scanner.generator</value>
+    </entry>
+    <entry>
+        <key>banner_ad_advertiser_name</key>
+        <value>CUBI-IT</value>
+    </entry>
+    <entry>
+        <key>banner_ad_call_to_action</key>
+        <value>install</value>
+    </entry>
+    <entry>
+        <key>banner_ad_rating</key>
+        <value>4.9</value>
+    </entry>
+    <entry>
+        <key>banner_ad_feedbacks</key>
+        <value>56,443</value>
+    </entry>
+
+    <!--    entries for interstitial ads-->
+    <entry>
+        <key>interstitial_ad_title</key>
+        <value>QR &amp; Barcode Scanner</value>
+    </entry>
+    <entry>
+        <key>interstitial_ad_body_text</key>
+        <value>Scan QR &amp; Barcode now!</value>
+    </entry>
+    <entry>
+        <key>interstitial_square_icon_url</key>
+        <value>https://i.imgur.com/BXfPlcp.png</value>
+    </entry>
+    <entry>
+        <key>interstitial_feature_icon_url</key>
+        <value>https://i.imgur.com/ydl9dLv.png</value>
+    </entry>
+    <entry>
+        <key>interstitial_ad_url</key>
+        <value>
+            https://play.google.com/store/apps/details?id=free.qr.code.scanner.generator</value>
+    </entry>
+    <entry>
+        <key>interstitial_ad_advertiser_name</key>
+        <value>CUBI-IT</value>
+    </entry>
+    <entry>
+        <key>interstitial_ad_call_to_action</key>
+        <value>install</value>
+    </entry>
+    <entry>
+        <key>interstitial_ad_rating</key>
+        <value>4</value>
+    </entry>
+    <entry>
+        <key>interstitial_ad_feedbacks</key>
+        <value>56,443</value>
+    </entry>
+
+    <!--    entries for native ads-->
+
+    <entry>
+        <key>native_ad_title</key>
+        <value>QR &amp; Barcode Scanner</value>
+    </entry>
+    <entry>
+        <key>native_ad_body_text</key>
+        <value>Scan QR &amp; Barcode now!</value>
+    </entry>
+    <entry>
+        <key>native_ad_icon_url</key>
+        <value>https://i.imgur.com/BXfPlcp.png</value>
+    </entry>
+    <entry>
+        <key>native_ad_image_url</key>
+        <value>https://i.imgur.com/6UNRDcP.jpg</value>
+    </entry>
+    <entry>
+        <key>native_ad_url</key>
+        <value>https://play.google.com/store/apps/details?id=free.qr.code.scanner.generator</value>
+    </entry>
+    <entry>
+        <key>native_ad_advertiser_name</key>
+        <value>CUBI-IT</value>
+    </entry>
+    <entry>
+        <key>native_ad_call_to_action</key>
+        <value>install</value>
+    </entry>
+    <entry>
+        <key>native_ad_rating</key>
+        <value>4.9</value>
+    </entry>
+    <entry>
+        <key>native_ad_feedbacks</key>
+        <value>56,443</value>
+    </entry>
+</defaultsMap>
+
 ```
 # Contributors
-[CUBIIT.](https://github.com/CUBIIT)
-[Alamgir Jahanzaib.](https://github.com/Almgirjhanzaib)
+[@CUBIIT.](https://github.com/CUBIIT)
+
+[@Alamgir Jahanzaib.](https://github.com/Almgirjhanzaib)
+
+[@Nabeel Ahmed.](https://github.com/nabeel1o1)
+
 # License
 ```
 MIT License
